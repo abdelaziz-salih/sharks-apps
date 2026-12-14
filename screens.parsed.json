@@ -1,0 +1,202 @@
+[
+ {
+  "id": "dashboard",
+  "title": "Financial Overview",
+  "kind": "dashboard",
+  "entity": "Entry",
+  "blocks": [
+   {
+    "label": "Total Debits",
+    "op": "sum",
+    "entity": "Entry",
+    "field": "debit",
+    "open": "entries_list"
+   },
+   {
+    "label": "Total Credits",
+    "op": "sum",
+    "entity": "Entry",
+    "field": "credit",
+    "open": "entries_list"
+   },
+   {
+    "label": "Total Incomes",
+    "op": "sum",
+    "entity": "Income",
+    "field": "amount",
+    "open": "incomes_list"
+   },
+   {
+    "label": "Total Outcomes",
+    "op": "sum",
+    "entity": "Outcome",
+    "field": "amount",
+    "open": "outcomes_list"
+   }
+  ],
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "entries_list",
+  "title": "Double-Entry Ledger",
+  "kind": "list",
+  "entity": "Entry",
+  "columns": [
+   "title",
+   "category",
+   "debit",
+   "credit",
+   "entryDate"
+  ],
+  "rule": {
+   "equal": [
+    "debit",
+    "credit"
+   ],
+   "message": "Debit and credit must match"
+  },
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "incomes_list",
+  "title": "Incomes",
+  "kind": "list",
+  "entity": "Income",
+  "columns": [
+   "source",
+   "amount",
+   "incomeDate",
+   "category",
+   "note"
+  ],
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "outcomes_list",
+  "title": "Outcomes",
+  "kind": "list",
+  "entity": "Outcome",
+  "columns": [
+   "vendor",
+   "amount",
+   "outcomeDate",
+   "category",
+   "approvedBy"
+  ],
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "salaries_list",
+  "title": "Salaries",
+  "kind": "list",
+  "entity": "Salary",
+  "columns": [
+   "employee",
+   "baseSalary",
+   "netPaid",
+   "paymentDate",
+   "month"
+  ],
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "loans_list",
+  "title": "Loans",
+  "kind": "list",
+  "entity": "Loan",
+  "columns": [
+   "borrower",
+   "principalAmount",
+   "remainingBalance",
+   "monthlyInstalment",
+   "status"
+  ],
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "shortfalls_list",
+  "title": "Shortfalls",
+  "kind": "list",
+  "entity": "Shortfall",
+  "columns": [
+   "reason",
+   "amount",
+   "shortfallDate",
+   "department",
+   "status"
+  ],
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "profits_list",
+  "title": "Profits",
+  "kind": "list",
+  "entity": "Profit",
+  "columns": [
+   "periodName",
+   "grossRevenue",
+   "totalExpenses",
+   "netProfit",
+   "calculationDate"
+  ],
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "analysis_category",
+  "title": "Analysis by Category",
+  "kind": "group",
+  "entity": "Entry",
+  "groupBy": "category",
+  "field": "debit",
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ },
+ {
+  "id": "analysis_salary",
+  "title": "Analysis by Employee Salary",
+  "kind": "group",
+  "entity": "Salary",
+  "groupBy": "employee",
+  "field": "netPaid",
+  "can": [
+   "add",
+   "edit",
+   "delete"
+  ]
+ }
+]
