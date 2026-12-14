@@ -123,8 +123,9 @@ jobs:
           mkdir -p "$DEST"
           cp signed.apk "$DEST/app.apk"
           BASE="https://${REPO%%/*}.github.io/${REPO#*/}/apps/$APP_ID"
-          printf '{"versionCode":%s,"versionName":"%s","url":"%s/app.apk"}\n' \
-            "$VERSION_CODE" "$VERSION_NAME" "$BASE" > "$DEST/version.json"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          printf '{"versionCode":%s,"versionName":"%s","url":"%s/app.apk","builtAt":"%s"}\n' \
+            "$VERSION_CODE" "$VERSION_NAME" "$BASE" "$BUILT_AT" > "$DEST/version.json"
           cd site-repo
           git config user.name "sharks-ci"
           git config user.email "actions@users.noreply.github.com"
