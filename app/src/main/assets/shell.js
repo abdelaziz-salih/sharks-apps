@@ -104,6 +104,7 @@
     var main = el('main', 'body');
     if (s.kind === 'dashboard') main.appendChild(dashboard(s));
     else if (s.kind === 'group') main.appendChild(groupScreen(s));
+    else if (s.kind === 'standings') main.appendChild(standingsScreen(s));
     else main.appendChild(listScreen(s));
     app.appendChild(main);
   }
@@ -195,8 +196,13 @@
       if (b.filter) list = list.filter(function (r) { return String(r[b.filter.field]) === String(b.filter.value); });
       if (b.op === 'count') value = list.length;
       else list.forEach(function (r) { value += Number(r[b.field]) || 0; });
+      var btype = 'money';
+      var defs = entityDef(b.entity).fields || [];
+      for (var di = 0; di < defs.length; di++) if (defs[di].name === b.field) btype = defs[di].type;
+      var shown = b.op === 'count' ? String(value)
+        : (btype === 'money' ? money(value) : Number(value).toLocaleString('en-EG'));
       card.innerHTML = '<div class="lbl">' + esc(b.label) + '</div>' +
-        '<div class="val">' + (b.op === 'count' ? String(value) : money(value)) + '</div>' +
+        '<div class="val">' + shown + '</div>' +
         '<div class="sub">' + list.length + ' ' + esc((b.entity || '') + (list.length === 1 ? '' : 's')).toLowerCase() + (b.filter ? ' · ' + esc(b.filter.value) : '') + '</div>';
       card.addEventListener('click', function () {
         if (b.open) {
@@ -246,6 +252,47 @@
     });
     wrap.appendChild(host);
     wrap.appendChild(el('div', 'hint', 'Tap a group to see the records behind it.'));
+    return wrap;
+  }
+
+  function standingsScreen(s) {
+    var res = rows(s.entity);
+    var table = {};
+    function slot(n) {
+      n = String(n == null ? '' : n).trim();
+      if (!n) return null;
+      if (!table[n]) table[n] = { team: n, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 };
+      return table[n];
+    }
+    // every team known to the app starts on zero, so a team with no results still shows
+    if (s.teams) rows(s.teams).forEach(function (t) { slot(t[s.teamName || 'name']); });
+    res.forEach(function (r) {
+      var h = slot(r[s.home]), a = slot(r[s.away]);
+      if (!h || !a) return;
+      var hg = Number(r[s.gf]), ag = Number(r[s.ga]);
+      if (isNaN(hg) || isNaN(ag)) return;
+      h.p++; a.p++; h.gf += hg; h.ga += ag; a.gf += ag; a.ga += hg;
+      if (hg > ag) { h.w++; a.l++; } else if (hg < ag) { a.w++; h.l++; } else { h.d++; a.d++; }
+    });
+    var list = Object.keys(table).map(function (k) { return table[k]; });
+    if (!list.length) return emptyBox('No results yet', 'Add ' + (s.entity || 'results') + ' and the table builds itself.');
+    list.forEach(function (t) { t.pts = t.w * 3 + t.d; t.gd = t.gf - t.ga; });
+    list.sort(function (a, b) { return b.pts - a.pts || b.gd - a.gd || b.gf - a.gf || a.team.localeCompare(b.team); });
+    var host = el('div', 'stand');
+    var head = el('div', 'srow shead');
+    head.innerHTML = '<span class="n">#</span><span class="t">' + esc(s.teamLabel || 'Team') + '</span>' +
+      '<span class="v">P</span><span class="v">W</span><span class="v">D</span><span class="v">GD</span><span class="v">Pts</span>';
+    host.appendChild(head);
+    list.forEach(function (t, i) {
+      var row = el('div', 'srow');
+      row.innerHTML = '<span class="n">' + (i + 1) + '</span><span class="t">' + esc(t.team) + '</span>' +
+        '<span class="v">' + t.p + '</span><span class="v">' + t.w + '</span><span class="v">' + t.d + '</span>' +
+        '<span class="v">' + (t.gd > 0 ? '+' + t.gd : t.gd) + '</span><span class="p">' + t.pts + '</span>';
+      host.appendChild(row);
+    });
+    var wrap = el('div', 'listwrap');
+    wrap.appendChild(host);
+    wrap.appendChild(el('div', 'hint', 'Built from ' + res.length + ' ' + (s.entity || 'result').toLowerCase() + (res.length === 1 ? '' : 's') + ' in this app. Win 3, draw 1.'));
     return wrap;
   }
 
