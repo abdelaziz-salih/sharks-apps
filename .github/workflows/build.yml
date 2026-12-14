@@ -38,10 +38,13 @@ jobs:
           set -euo pipefail
           python3 engine/gen.py "$BRIEF" .
 
-      - name: Set version
-        run: |
-          sed -i "s/versionCode 1$/versionCode ${{ inputs.versionCode }}/" app/build.gradle
-          sed -i "s/versionName \"1.0\"/versionName \"${{ inputs.versionName }}\"/" app/build.gradle
+      - name: Set version and identity
+        env:
+          BRIEF: ${{ inputs.brief }}
+          APP_ID: ${{ inputs.appId }}
+          VCODE: ${{ inputs.versionCode }}
+          VNAME: ${{ inputs.versionName }}
+        run: python3 engine/identity.py
 
       - uses: actions/setup-java@v4
         with:
