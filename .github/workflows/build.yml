@@ -13,6 +13,10 @@ on:
       versionName:
         description: 'versionName'
         required: true
+      brief:
+        description: 'the brief as JSON; when set, the app is generated from it instead of the committed files'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -24,6 +28,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Generate the app from the brief
+        if: inputs.brief != ''
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BRIEF: ${{ inputs.brief }}
+        run: |
+          set -euo pipefail
+          python3 engine/gen.py "$BRIEF" .
 
       - name: Set version
         run: |
