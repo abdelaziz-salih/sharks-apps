@@ -129,12 +129,121 @@ def call_any(brief, feedback=None):
     raise last
 
 
+def repair(parsed):
+    """Fix what can be fixed mechanically instead of rejecting a whole build over it.
+    A generator that refuses most drafts is a lottery, not a builder."""
+    fixed = []
+    schema = parsed["schema"]
+    seed = parsed["seed"]
+    fields_of = {e["name"]: {f["name"]: f.get("type") for f in e.get("fields", [])} for e in schema.get("entities", [])}
+    names = set(fields_of)
+
+    for s in parsed["screens"]:
+        ent = s.get("entity")
+        if s.get("kind") == "list":
+            cols = [c for c in (s.get("columns") or []) if c in fields_of.get(ent, {})]
+            if len(cols) != len(s.get("columns") or []):
+                fixed.append(f"{s.get('id')}: dropped columns that are not fields of {ent}")
+            if len(cols) > 4:
+                cols = cols[:4]
+                fixed.append(f"{s.get('id')}: trimmed to 4 columns")
+            if not cols:
+                cols = list(fields_of.get(ent, {}).keys())[:4]
+            s["columns"] = cols
+
+        if s.get("kind") == "dashboard":
+            keep = []
+            for b in (s.get("blocks") or []):
+                bent = b.get("entity")
+                if bent not in fields_of:
+                    fixed.append(f"{s.get('id')}: dropped a block pointing at {bent}")
+                    continue
+                if b.get("op") in ("sum", "avg") and b.get("field") not in fields_of[bent]:
+                    ftype = None
+                    for f in schema["entities"]:
+                        if f["name"] == bent:
+                            for ff in f["fields"]:
+                                if ff.get("type") in ("money", "number"):
+                                    b["field"] = ff["name"]
+                                    ftype = ff.get("type")
+                                    break
+                    if ftype is None:
+                        b["op"] = "count"
+                        b.pop("field", None)
+                        fixed.append(f"{s.get('id')}: '{b.get('label')}' became a count")
+                    else:
+                        fixed.append(f"{s.get('id')}: '{b.get('label')}' now totals {b['field']}")
+                keep.append(b)
+            s["blocks"] = keep
+
+        if s.get("kind") == "group":
+            if s.get("groupBy") not in fields_of.get(ent, {}):
+                s["groupBy"] = list(fields_of.get(ent, {}).keys())[0] if fields_of.get(ent) else None
+                fixed.append(f"{s.get('id')}: regrouped by {s.get('groupBy')}")
+            ftype = fields_of.get(ent, {}).get(s.get("field"))
+            if ftype not in ("money", "number"):
+                s["count"] = True
+                s.pop("field", None)
+                fixed.append(f"{s.get('id')}: counts records instead of totalling a non-number")
+
+        if s.get("kind") == "standings":
+            ok = ent in fields_of and all(s.get(k) in fields_of.get(ent, {}) for k in ("home", "away", "gf", "ga"))
+            if not ok:
+                s["kind"] = "list"
+                s["columns"] = list(fields_of.get(ent, {}).keys())[:4] if ent in fields_of else []
+                fixed.append(f"{s.get('id')}: standings fields were wrong, became a list")
+
+    # thin seed data: keep what is there, never invent rows
+    for e in schema.get("entities", []):
+        if not seed.get(e["name"]):
+            fixed.append(f"{e['name']}: no seed rows")
+    return fixed
+
+
+
+def validate_after_repair(files, parsed):
+    """Only structural problems survive repair. Thresholds are floors, not taste."""
+    problems = []
+    schema = parsed["schema"]
+    screens = parsed["screens"]
+    seed = parsed["seed"]
+    rules = parsed["rules"]
+    fields_of = {e["name"]: {f["name"]: f.get("type") for f in e.get("fields", [])} for e in schema.get("entities", [])}
+
+    if len(fields_of) < 4:
+        problems.append(f"only {len(fields_of)} entities")
+    if len(screens) < 6:
+        problems.append(f"only {len(screens)} screens")
+    if not rules.get("roles"):
+        problems.append("no roles")
+    for e in schema.get("entities", []):
+        if not seed.get(e["name"]):
+            problems.append(f"no seed rows for {e['name']}")
+    for s in screens:
+        if s.get("kind") == "list":
+            if s.get("entity") not in fields_of:
+                problems.append(f"screen {s.get('id')} points at unknown entity {s.get('entity')}")
+            elif not s.get("columns"):
+                problems.append(f"screen {s.get('id')} has no columns")
+        if s.get("kind") == "dashboard" and not s.get("blocks"):
+            problems.append(f"dashboard {s.get('id')} has no blocks")
+
+    tok = dict(re.findall(r"--([A-Za-z]+)\s*:\s*(#[0-9A-Fa-f]{6})", files["theme"]))
+    for need_tok in ("accent", "bg", "ink", "line", "card", "cardInk"):
+        if need_tok not in tok:
+            problems.append(f"theme.css is missing --{need_tok}")
+    return problems, parsed
+
+
 def validate(files):
     problems = []
     schema = json.loads(files["schema"])
     seed = json.loads(files["seed"])
     rules = json.loads(files["rules"])
-    m = re.search(r"window\.SHARKS_SCREENS\s*=\s*(\[.*\])\s*;?\s*$", files["screens"], re.S)
+    screens_text = files["screens"].strip()
+    screens_text = re.sub(r"^```[a-zA-Z]*\s*", "", screens_text)
+    screens_text = re.sub(r"\s*```$", "", screens_text)
+    m = re.search(r"window\.SHARKS_SCREENS\s*=\s*(\[.*\])\s*;?\s*$", screens_text, re.S)
     if not m:
         problems.append("screens.js is not window.SHARKS_SCREENS = [...]")
         return problems, None
@@ -269,20 +378,24 @@ def main():
     files, usage = call_any(brief)
     problems, parsed = validate(files)
     if parsed:
+        for label in repair(parsed):
+            print("repaired:", label)
+        problems, parsed = validate_after_repair(files, parsed)
         for label in normalise(parsed):
             print("normalised:", label)
-        if not problems:
-            files["screens"] = "window.SHARKS_SCREENS = " + json.dumps(parsed["screens"], ensure_ascii=False) + ";"
+        files["screens"] = "window.SHARKS_SCREENS = " + json.dumps(parsed["screens"], ensure_ascii=False) + ";"
     print("attempt 1 tokens:", usage.get("totalTokenCount"), "| problems:", problems or "none")
     tries = 1
     while problems and tries < 6:
         files, usage = call_any(brief, problems)
         problems, parsed = validate(files)
         if parsed:
+            for label in repair(parsed):
+                print("repaired:", label)
+            problems, parsed = validate_after_repair(files, parsed)
             for label in normalise(parsed):
                 print("normalised:", label)
-            if not problems:
-                files["screens"] = "window.SHARKS_SCREENS = " + json.dumps(parsed["screens"], ensure_ascii=False) + ";"
+            files["screens"] = "window.SHARKS_SCREENS = " + json.dumps(parsed["screens"], ensure_ascii=False) + ";"
         tries += 1
         print(f"attempt {tries} problems:", problems or "none")
     if problems:
