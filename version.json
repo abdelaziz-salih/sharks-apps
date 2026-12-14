@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
-  "url": "https://abdelaziz-salih.github.io/sharks-apps/Sharks-1.5.apk",
-  "notes": "Builds are now tied to this device: one-time activation, daily limits, and your app is delivered privately instead of on a public page."
+  "versionCode": 7,
+  "versionName": "1.6",
+  "url": "https://abdelaziz-salih.github.io/sharks-apps/Sharks-1.6.apk",
+  "notes": "A library tab: every app you build shows up with its name, when you built it, and an Install button. Rebuilding an app updates its entry instead of adding a second one."
 }
