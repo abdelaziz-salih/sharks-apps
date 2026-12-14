@@ -97,38 +97,5 @@ jobs:
           path: signed.apk
           if-no-files-found: error
 
-  # Job 3 publishes this app to GitHub Pages of the public repo, under apps/<appId>/.
-  # Free, no third-party host and no extra secret: it uses the token every workflow already has.
-  publish:
-    needs: sign
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: signed
-
-      - name: Publish to GitHub Pages
-        env:
-          APP_ID: ${{ inputs.appId }}
-          VERSION_CODE: ${{ inputs.versionCode }}
-          VERSION_NAME: ${{ inputs.versionName }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          git clone --depth 1 --branch gh-pages "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" site-repo
-          DEST="site-repo/apps/$APP_ID"
-          mkdir -p "$DEST"
-          cp signed.apk "$DEST/app.apk"
-          BASE="https://${REPO%%/*}.github.io/${REPO#*/}/apps/$APP_ID"
-          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          printf '{"versionCode":%s,"versionName":"%s","url":"%s/app.apk","builtAt":"%s"}\n' \
-            "$VERSION_CODE" "$VERSION_NAME" "$BASE" "$BUILT_AT" > "$DEST/version.json"
-          cd site-repo
-          git config user.name "sharks-ci"
-          git config user.email "actions@users.noreply.github.com"
-          git add -A
-          git commit -m "Publish $APP_ID $VERSION_NAME" || echo "nothing changed"
-          git push
+  # Generated apps are not published to any public path. The signed APK stays a private
+  # workflow artifact, and the builder endpoint serves it only to an enrolled device token.
