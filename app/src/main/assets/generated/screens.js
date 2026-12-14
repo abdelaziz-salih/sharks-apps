@@ -1,0 +1,1 @@
+window.SHARKS_SCREENS = [];

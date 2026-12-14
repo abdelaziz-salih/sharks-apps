@@ -1,0 +1,42 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.sharks.generated'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.sharks.generated.app"
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv("SHARKS_KEYSTORE")
+            if (ks != null) {
+                storeFile file(ks)
+                storePassword System.getenv("SHARKS_STORE_PASS")
+                keyAlias System.getenv("SHARKS_KEY_ALIAS")
+                keyPassword System.getenv("SHARKS_KEY_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("SHARKS_KEYSTORE") != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    // the generated code is plain web assets; no native deps, no network library
+    aaptOptions { noCompress 'apk' }
+}
+
+tasks.register('printVersion') {
+    doLast { println "versionCode=" + android.defaultConfig.versionCode }
+}

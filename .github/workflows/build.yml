@@ -1,0 +1,110 @@
+name: build
+
+# Triggered by the Sharks engine through the orchestrator, never by a push.
+on:
+  workflow_dispatch:
+    inputs:
+      appId:
+        description: 'app id (a-z0-9-), becomes the app subdomain'
+        required: true
+      versionCode:
+        description: 'versionCode'
+        required: true
+      versionName:
+        description: 'versionName'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Job 1 runs the generated code and its build scripts. It gets NO secrets on purpose:
+  # if the generated code were hostile, there is nothing here for it to take.
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set version
+        run: |
+          sed -i "s/versionCode 1$/versionCode ${{ inputs.versionCode }}/" app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"${{ inputs.versionName }}\"/" app/build.gradle
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build unsigned
+        run: gradle :app:assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+  # Job 2 runs only apksigner. No repo code executes here, and this is the only job
+  # that ever sees the keystore.
+  sign:
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+          path: unsigned
+
+      - name: Sign
+        env:
+          KEYSTORE_B64: ${{ secrets.SHARKS_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.SHARKS_STORE_PASS }}
+          KEY_ALIAS: ${{ secrets.SHARKS_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SHARKS_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          echo "$KEYSTORE_B64" | base64 -d > /tmp/ks.jks
+          APK=$(ls unsigned/*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks /tmp/ks.jks --ks-pass "pass:$STORE_PASS" \
+            --ks-key-alias "$KEY_ALIAS" --key-pass "pass:$KEY_PASS" \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out signed.apk "$APK"
+          "$BT/apksigner" verify --print-certs signed.apk | head -5
+          sha256sum signed.apk
+          rm -f /tmp/ks.jks
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed
+          path: signed.apk
+          if-no-files-found: error
+
+  # Job 3 publishes to this app's own Surge subdomain, so it can never overwrite
+  # the Sharks app's own site. No repo code runs here either.
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed
+
+      - name: Publish to Surge
+        env:
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
+          APP_ID: ${{ inputs.appId }}
+          VERSION_CODE: ${{ inputs.versionCode }}
+          VERSION_NAME: ${{ inputs.versionName }}
+        run: |
+          set -euo pipefail
+          DOMAIN="sharks-$APP_ID.surge.sh"
+          mkdir -p site
+          cp signed.apk site/app.apk
+          printf '{"versionCode":%s,"versionName":"%s","url":"https://%s/app.apk"}\n' \
+            "$VERSION_CODE" "$VERSION_NAME" "$DOMAIN" > site/version.json
+          npx --yes surge ./site "$DOMAIN"
