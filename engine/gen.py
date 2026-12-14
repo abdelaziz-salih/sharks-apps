@@ -275,7 +275,7 @@ def main():
             files["screens"] = "window.SHARKS_SCREENS = " + json.dumps(parsed["screens"], ensure_ascii=False) + ";"
     print("attempt 1 tokens:", usage.get("totalTokenCount"), "| problems:", problems or "none")
     tries = 1
-    while problems and tries < 4:
+    while problems and tries < 6:
         files, usage = call_any(brief, problems)
         problems, parsed = validate(files)
         if parsed:
