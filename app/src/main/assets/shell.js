@@ -70,6 +70,12 @@
     if (!entry.can || !entry.can.length) return true;
     return entry.can.indexOf(action) > -1;
   }
+  function nowIso() {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
   function commit(next) {
     // every write goes through here, so a role that cannot write cannot write
     if (!canDo('add') && !canDo('edit') && !canDo('delete')) return false;
@@ -105,6 +111,7 @@
     if (s.kind === 'dashboard') main.appendChild(dashboard(s));
     else if (s.kind === 'group') main.appendChild(groupScreen(s));
     else if (s.kind === 'standings') main.appendChild(standingsScreen(s));
+    else if (s.kind === 'compare') main.appendChild(compareScreen(s));
     else main.appendChild(listScreen(s));
     app.appendChild(main);
   }
@@ -196,11 +203,13 @@
       if (b.filter) list = list.filter(function (r) { return String(r[b.filter.field]) === String(b.filter.value); });
       if (b.op === 'count') value = list.length;
       else list.forEach(function (r) { value += Number(r[b.field]) || 0; });
+      if (b.op === 'avg') value = list.length ? value / list.length : 0;
       var btype = 'money';
       var defs = entityDef(b.entity).fields || [];
       for (var di = 0; di < defs.length; di++) if (defs[di].name === b.field) btype = defs[di].type;
       var shown = b.op === 'count' ? String(value)
-        : (btype === 'money' ? money(value) : Number(value).toLocaleString('en-EG'));
+        : (btype === 'money' ? money(value)
+          : Number(value).toLocaleString('en-EG', { maximumFractionDigits: b.op === 'avg' ? 1 : 0 }));
       card.innerHTML = '<div class="lbl">' + esc(b.label) + '</div>' +
         '<div class="val">' + shown + '</div>' +
         '<div class="sub">' + list.length + ' ' + esc((b.entity || '') + (list.length === 1 ? '' : 's')).toLowerCase() + (b.filter ? ' · ' + esc(b.filter.value) : '') + '</div>';
@@ -234,12 +243,15 @@
     });
     var keys = Object.keys(groups).sort();
     if (!keys.length) return emptyBox('Nothing to group yet', 'Add ' + (s.entity || 'records') + ' first.');
-    var max = keys.reduce(function (m, k) { return Math.max(m, groups[k].sum); }, 0) || 1;
+    var byCount = !!s.count || !s.field;
+    var val = function (k) { return byCount ? groups[k].n : groups[k].sum; };
+    var max = keys.reduce(function (m, k) { return Math.max(m, val(k)); }, 0) || 1;
     var host = el('div', 'glist');
     keys.forEach(function (k) {
       var row = el('div', 'grow');
-      var pct = Math.round((groups[k].sum / max) * 100);
-      row.innerHTML = '<div class="gt"><span class="gn">' + esc(k) + '</span><span class="gv">' + money(groups[k].sum) + '</span></div>' +
+      var pct = Math.round((val(k) / max) * 100);
+      row.innerHTML = '<div class="gt"><span class="gn">' + esc(k) + '</span><span class="gv">' +
+        (byCount ? String(groups[k].n) : money(groups[k].sum)) + '</span></div>' +
         '<div class="gbar"><i style="width:' + pct + '%"></i></div>' +
         '<div class="gs">' + groups[k].n + ' record' + (groups[k].n === 1 ? '' : 's') + '</div>';
       row.addEventListener('click', function () {
@@ -252,6 +264,50 @@
     });
     wrap.appendChild(host);
     wrap.appendChild(el('div', 'hint', 'Tap a group to see the records behind it.'));
+    return wrap;
+  }
+
+
+  function compareScreen(s) {
+    var wrap = el('div', 'cmp');
+    var list = rows(s.entity);
+    var dateField = s.date || 'date';
+    if (!list.length) return emptyBox('Nothing to compare yet', 'Add ' + (s.entity || 'records') + ' with a date and a value.');
+    var buckets = {};
+    list.forEach(function (r) {
+      var d = String(r[dateField] || '');
+      var k = d.slice(0, 7);
+      if (k.length !== 7) return;
+      buckets[k] = buckets[k] || { sum: 0, count: 0 };
+      buckets[k].sum += Number(r[s.field]) || 0;
+      buckets[k].count++;
+    });
+    var keys = Object.keys(buckets).sort().reverse();
+    if (!keys.length) return emptyBox('No dated records yet', 'The ' + (dateField) + ' field is empty on every record.');
+    var thisK = keys[0], lastK = keys[1] || null;
+    var a = buckets[thisK], b = lastK ? buckets[lastK] : { sum: 0, count: 0 };
+    var delta = b.sum ? ((a.sum - b.sum) / b.sum) * 100 : (a.sum ? 100 : 0);
+    var max = Math.max(a.sum, b.sum) || 1;
+    var head = el('div', 'cmphead');
+    head.innerHTML = '<div class="lbl">' + esc(s.label || (s.field + ' by month')) + '</div>' +
+      '<div class="big">' + money(a.sum) + '</div>' +
+      '<div class="sub">' + esc(thisK) + ' · ' + a.count + ' record' + (a.count === 1 ? '' : 's') + '</div>';
+    wrap.appendChild(head);
+    var rowsBox = el('div', 'cmplist');
+    [{ k: thisK, v: a, t: 'Latest month' }, { k: lastK, v: b, t: 'Month before' }].forEach(function (x) {
+      if (!x.k) return;
+      var row = el('div', 'cmprow');
+      var pct = Math.round((x.v.sum / max) * 100);
+      row.innerHTML = '<div class="cmpt"><span>' + x.t + '</span><span class="cmpv">' + money(x.v.sum) + '</span></div>' +
+        '<div class="gbar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="gs">' + esc(x.k) + ' · ' + x.v.count + ' record' + (x.v.count === 1 ? '' : 's') + '</div>';
+      rowsBox.appendChild(row);
+    });
+    wrap.appendChild(rowsBox);
+    var line = lastK
+      ? (delta === 0 ? 'Level with the month before' : (delta > 0 ? 'Up ' : 'Down ') + (delta > 0 ? '+' : '') + delta.toFixed(1) + '% against the month before')
+      : 'Only one month of records so far, so there is nothing to compare against yet';
+    wrap.appendChild(el('div', 'hint', line + '. Both numbers are added up from the records in this app.'));
     return wrap;
   }
 
@@ -296,6 +352,89 @@
     return wrap;
   }
 
+
+  /* records in other entities that belong to this one: Entry.employee = "Ali" belongs to Employee.name = "Ali" */
+  function relatedGroups(entity, rec) {
+    var out = [];
+    var mine = (entityDef(entity).fields || []);
+    var ent = String(entity).toLowerCase();
+
+    // forward: this record points at another entity, e.g. Entry.account = "Cash" belongs to Account.name
+    function isRef(t) { return t === 'text' || t === 'select'; }
+    mine.forEach(function (f) {
+      if (!isRef(f.type)) return;
+      var v = rec[f.name];
+      if (v == null || !String(v).length) return;
+      var stem = String(f.name).toLowerCase().replace(/id$/, '');
+      (SCHEMA.entities || []).forEach(function (e) {
+        if (String(e.name).toLowerCase() !== stem) return;
+        var nameField = (e.fields || []).filter(function (x) { return x.type === 'text'; })[0] ||
+                        (e.fields || []).filter(function (x) { return x.type === 'select'; })[0];
+        if (!nameField) return;
+        var hits = rows(e.name).filter(function (r) { return String(r[nameField.name]) === String(v); });
+        if (hits.length) out.push({ entity: e.name, field: nameField.name, value: String(v), count: hits.length });
+      });
+    });
+
+    // back: other records point at this one, e.g. SalaryPayment.employee = "Ali" belongs to Employee.name = "Ali"
+    var label = mine.filter(function (f) { return isRef(f.type) && rec[f.name] != null && String(rec[f.name]).length; })[0];
+    if (label) {
+      var value = String(rec[label.name]);
+      (SCHEMA.entities || []).forEach(function (e) {
+        if (e.name === entity) return;
+        (e.fields || []).forEach(function (f) {
+          if (!isRef(f.type)) return;
+          var stem = String(f.name).toLowerCase();
+          if (!(stem === ent || stem === ent + 'name' || stem === ent + 'id' || stem.replace(/id$/, '') === ent)) return;
+          var hits = rows(e.name).filter(function (r) { return String(r[f.name]) === value; });
+          if (hits.length) out.push({ entity: e.name, field: f.name, value: value, count: hits.length });
+        });
+      });
+    }
+    return out;
+  }
+
+  function relatedBlock(entity, rec) {
+    var groups = relatedGroups(entity, rec);
+    if (!groups.length) return null;
+    var box = el('div', 'hist');
+    box.appendChild(el('div', 'label', 'Connected records'));
+    groups.forEach(function (g) {
+      var line = el('div', 'hline rel');
+      line.innerHTML = '<div class="hmeta">' + esc(g.entity) + ' · ' + g.count + ' record' + (g.count === 1 ? '' : 's') +
+        ' with ' + esc(g.field) + ' = ' + esc(g.value) + '</div>';
+      line.addEventListener('click', function () {
+        SCREENS.push({ id: '__rel', title: g.entity + ' · ' + g.value, kind: 'list', entity: g.entity,
+          columns: (entityDef(g.entity).fields || []).slice(0, 4).map(function (f) { return f.name; }),
+          __filter: { field: g.field, value: g.value }, can: [] });
+        TAB = SCREENS.length - 1;
+        var ov = document.querySelector('.sheet'); if (ov) ov.remove();
+        render();
+      });
+      box.appendChild(line);
+    });
+    return box;
+  }
+
+  function historyBlock(rec) {
+    var h = rec && rec.__history;
+    if (!h || !h.length) return null;
+    var box = el('div', 'hist');
+    box.appendChild(el('div', 'label', 'History'));
+    h.slice().reverse().forEach(function (e) {
+      var line = el('div', 'hline');
+      var text = e.at + ' · ' + (e.by || 'user') + ' · ' + (e.what || 'changed');
+      line.appendChild(el('div', 'hmeta', text));
+      if (e.diff) {
+        e.diff.forEach(function (d) {
+          line.appendChild(el('div', 'hdiff', d.field + ': ' + (d.from == null || d.from === '' ? 'empty' : d.from) + ' → ' + (d.to == null || d.to === '' ? 'empty' : d.to)));
+        });
+      }
+      box.appendChild(line);
+    });
+    return box;
+  }
+
   function view(screen, def, rec) {
     var overlay = el('div', 'sheet');
     var box = el('div', 'sheetbox');
@@ -306,6 +445,10 @@
       row.appendChild(el('span', 'fv', cell(f, rec[f.name])));
       box.appendChild(row);
     });
+    var rb = relatedBlock(def.name, rec);
+    if (rb) box.appendChild(rb);
+    var hb = historyBlock(rec);
+    if (hb) box.appendChild(hb);
     box.appendChild(el('p', 'hint', 'Your role can read this screen but not change it.'));
     var actions = el('div', 'sheetactions');
     var close = el('button', 'ghost sm', 'Close');
@@ -345,7 +488,7 @@
     cancel.addEventListener('click', function () { overlay.remove(); });
     var ok = el('button', 'primary sm', isNew ? 'Add' : 'Save');
     ok.addEventListener('click', function () {
-      var rec = existing || {};
+      var rec = existing ? JSON.parse(JSON.stringify(existing)) : {};
       var bad = null;
       (def.fields || []).forEach(function (f) {
         var v = inputs[f.name].value;
@@ -359,20 +502,45 @@
       }
       var next = JSON.parse(JSON.stringify(DATA));
       next[def.name] = next[def.name] || [];
-      if (isNew) { rec.id = 'r' + Date.now().toString(36); next[def.name].push(rec); }
-      else {
+      if (isNew) {
+        rec.id = 'r' + Date.now().toString(36);
+        rec.__history = [{ at: nowIso(), by: ROLE, what: 'created' }];
+        next[def.name].push(rec);
+      } else {
+        var before = (existing && existing.__history) ? existing.__history.slice() : [];
+        var diff = [];
+        (def.fields || []).forEach(function (f) {
+          var a = existing ? existing[f.name] : null, b = rec[f.name];
+          if (String(a == null ? '' : a) !== String(b == null ? '' : b)) {
+            diff.push({ field: f.name, from: a, to: b });
+          }
+        });
+        if (diff.length) {
+          before.push({ at: nowIso(), by: ROLE, what: 'changed', diff: diff });
+          rec.__history = before;
+        } else {
+          rec.__history = before;
+        }
         next[def.name] = next[def.name].map(function (r) { return (existing && r.id === existing.id) ? rec : r; });
       }
       if (!commit(next)) { alert('Your role cannot change records in this app.'); return; }
       overlay.remove(); render();
     });
     actions.appendChild(cancel); actions.appendChild(ok);
+    if (!isNew) {
+      var rb2 = relatedBlock(def.name, existing);
+      if (rb2) box.appendChild(rb2);
+      var hb2 = historyBlock(existing);
+      if (hb2) box.appendChild(hb2);
+    }
     if (!isNew && canDo('delete')) {
       var del = el('button', 'danger sm', 'Delete');
       del.addEventListener('click', function () {
         if (!canDo('delete')) { alert('Your role cannot delete records.'); return; }
         var next = JSON.parse(JSON.stringify(DATA));
         next[def.name] = rows(def.name).filter(function (r) { return r.id !== existing.id; });
+        next['__deleted'] = next['__deleted'] || [];
+        next['__deleted'].push({ entity: def.name, at: nowIso(), by: ROLE, record: existing });
         if (!commit(next)) { alert('Your role cannot delete records.'); return; }
         overlay.remove(); render();
       });

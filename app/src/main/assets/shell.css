@@ -66,3 +66,20 @@ body{font:15px/1.5 "Roboto","Noto Sans",system-ui,sans-serif;color:var(--ink,#0E
 .stand .srow .t{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stand .srow .v{text-align:right;font-variant-numeric:tabular-nums}
 .stand .srow .p{text-align:right;font-weight:750;font-variant-numeric:tabular-nums;color:var(--accent,#2E5BFF)}
+
+.hist{margin-top:14px;border-top:1px solid var(--rowLine);padding-top:10px}
+.hist .label{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.hline{padding:7px 0;border-bottom:1px solid var(--rowLine)}
+.hline:last-child{border-bottom:0}
+.hmeta{font-size:11.5px;color:var(--muted)}
+.hdiff{font-size:12.5px;color:var(--cardInk);margin-top:2px}
+
+.cmp{padding-top:6px}
+.cmphead{background:var(--card);border:1px solid var(--line,#E6E8EB);border-radius:14px;padding:14px}
+.cmphead .lbl{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.cmphead .big{font-size:26px;font-weight:750;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums;color:var(--cardInk)}
+.cmphead .sub{font-size:11.5px;color:var(--muted);margin-top:3px}
+.cmplist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.cmprow{background:var(--card);border:1px solid var(--line,#E6E8EB);border-radius:13px;padding:11px 13px}
+.cmpt{display:flex;justify-content:space-between;font-size:13.5px;font-weight:650;color:var(--cardInk)}
+.cmpv{font-variant-numeric:tabular-nums}
