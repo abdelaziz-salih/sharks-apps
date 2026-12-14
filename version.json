@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
-  "url": "https://abdelaziz-salih.github.io/sharks-apps/Sharks-1.7.apk",
-  "notes": "Builds now hand you a signed app that installs cleanly, and your activation is fresh so the builder works again."
+  "versionCode": 9,
+  "versionName": "1.8",
+  "url": "https://abdelaziz-salih.github.io/sharks-apps/Sharks-1.8.apk",
+  "notes": "Each app you build now installs beside the others, with its own name on your home screen, instead of replacing the last one."
 }
