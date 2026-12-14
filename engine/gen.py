@@ -3,7 +3,7 @@
 import json, os, sys, urllib.request, urllib.error, shutil, re
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-MODEL = os.environ.get("SHARKS_MODEL", "gemini-3.5-flash-lite")
+MODELS = [os.environ.get("SHARKS_MODEL", "gemini-3.1-flash-lite"), "gemini-3.5-flash-lite", "gemini-flash-lite-latest"]
 KEY = (os.environ.get("GEMINI_API_KEY") or "").strip() or open("/tmp/gem2").read().strip()
 
 SYSTEM = """You are the design engine of Sharks, an app builder. A person described the app they want.
@@ -63,7 +63,7 @@ RESP_SCHEMA = {
 }
 
 
-def call(brief, feedback=None):
+def call(brief, feedback=None, model=None):
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM}]},
         "contents": [{"role": "user", "parts": [{"text": "The brief:\n\n" + json.dumps(brief, indent=2)
@@ -77,7 +77,7 @@ def call(brief, feedback=None):
         },
     }
     req = urllib.request.Request(
-        API.format(model=MODEL),
+        API.format(model=model or MODELS[0]),
         data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "x-goog-api-key": KEY},
         method="POST",
@@ -115,6 +115,18 @@ def normalise(parsed):
                 b["op"] = "avg"
                 fixed.append(b.get("label"))
     return fixed
+
+
+def call_any(brief, feedback=None):
+    """Free-tier models are flaky under load: try the next one instead of failing the build."""
+    last = None
+    for m in MODELS:
+        try:
+            return call(brief, feedback, m)
+        except Exception as e:
+            last = e
+            print("model", m, "failed:", e)
+    raise last
 
 
 def validate(files):
@@ -254,7 +266,7 @@ def validate(files):
 def main():
     brief_arg, target = sys.argv[1], sys.argv[2]
     brief = json.loads(brief_arg) if brief_arg.lstrip().startswith("{") else json.load(open(brief_arg))
-    files, usage = call(brief)
+    files, usage = call_any(brief)
     problems, parsed = validate(files)
     if parsed:
         for label in normalise(parsed):
@@ -264,7 +276,7 @@ def main():
     print("attempt 1 tokens:", usage.get("totalTokenCount"), "| problems:", problems or "none")
     tries = 1
     while problems and tries < 4:
-        files, usage = call(brief, problems)
+        files, usage = call_any(brief, problems)
         problems, parsed = validate(files)
         if parsed:
             for label in normalise(parsed):
