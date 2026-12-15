@@ -1,0 +1,41 @@
+name: rank
+
+# Daily text job: rank a JSON list with the free Gemini models, same chain as the builder.
+# Nothing about the key leaves CI: it is a repo secret, used in one step, never printed.
+on:
+  workflow_dispatch:
+    inputs:
+      fixtures:
+        description: 'JSON array of items to rank; each item needs an id (or gets one by position)'
+        required: true
+      prompt:
+        description: 'the ranking instruction'
+        required: false
+        default: 'Rank these items, best first.'
+
+permissions:
+  contents: read
+
+jobs:
+  rank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Rank
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FIXTURES: ${{ inputs.fixtures }}
+          PROMPT: ${{ inputs.prompt }}
+        run: python3 engine/rank.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ranked
+          path: ranked.json
+          retention-days: 7
