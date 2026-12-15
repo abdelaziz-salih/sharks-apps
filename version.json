@@ -1,6 +1,6 @@
 {
   "versionCode": 8,
   "versionName": "1.7",
-  "url": "https://abdelaziz-salih.github.io/sharks-apps/Sharks-1.7.apk",
-  "notes": "Builds now hand you a signed app that installs cleanly, and your activation is fresh so the builder works again."
+  "url": "",
+  "notes": "Builds are delivered through the builder and by hand, not from a public download."
 }
