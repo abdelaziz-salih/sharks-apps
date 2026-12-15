@@ -1,0 +1,34 @@
+name: azizimo-daily-rank
+
+# Builds the daily Azizimo AI importance ranking and publishes it to the Drive
+# file the app reads. 04:50 UTC = 06:50 Cairo in winter (EET, UTC+2) and
+# 07:50 in summer (EEST, UTC+3), so the file is always in place before 08:00.
+on:
+  schedule:
+    - cron: '50 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azizimo-daily-rank
+  cancel-in-progress: false
+
+jobs:
+  rank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build and publish today's ranking
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RANK_PUBLISH_TOKEN: ${{ secrets.RANK_PUBLISH_TOKEN }}
+          RANK_PUBLISH_URL: https://script.google.com/macros/s/AKfycbweG6wTtWITPx5tTXnQqnfa7fmzVBTv_NugHegwGV3SIHkOQBdJJixP0RZLX1yh8Pqi/exec
+        run: python3 azizimo/rank_daily.py
