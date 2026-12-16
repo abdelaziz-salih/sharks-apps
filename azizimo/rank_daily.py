@@ -131,8 +131,21 @@ def publish(doc):
     log("verified live: date %s, %d ranks, model %s" % (live["date"], len(live["ranks"]), live.get("model")))
 
 
+def already_published(day):
+    want = "%s-%s-%s" % (day[:4], day[4:6], day[6:])
+    try:
+        live = json.loads(http(PUBLIC, timeout=60).decode("utf-8", "replace"))
+    except Exception as e:
+        log("could not read the live file (%s) - treating today as unpublished" % type(e).__name__)
+        return False
+    return str(live.get("date")) == want and bool(live.get("ranks"))
+
+
 def main():
     day = cairo_day()
+    if already_published(day):
+        log("today's ranking is already published - nothing to do")
+        return
     rows = fixtures(day)
     if not rows:
         sys.exit("no fixtures in the feed for %s - nothing published" % day)
